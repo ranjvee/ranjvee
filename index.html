@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f4f6f2">
+    <title>Next buses</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="config.js"></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main class="widget" aria-labelledby="page-title">
+      <header class="widget-header">
+        <div>
+          <p class="eyebrow">HSL · LIVE DEPARTURES</p>
+          <h1 id="page-title">Your next buses</h1>
+          <p class="subtitle">The next bus journeys from your starting point.</p>
+        </div>
+        <button class="refresh-button" id="refresh-button" type="button" aria-label="Refresh departures">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 7v5h-5M4 17v-5h5"></path>
+            <path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"></path>
+          </svg>
+        </button>
+      </header>
+
+      <section class="journey" aria-label="Journey">
+        <div class="journey-point">
+          <span class="point-mark origin" aria-hidden="true"></span>
+          <div>
+            <span class="point-label">FROM</span>
+            <strong id="from-label">Starting point</strong>
+          </div>
+        </div>
+        <span class="journey-line" aria-hidden="true"></span>
+        <button class="swap-button" id="swap-button" type="button" aria-label="Swap origin and destination" title="Swap origin and destination">⇄</button>
+        <div class="journey-point">
+          <span class="point-mark destination" aria-hidden="true"></span>
+          <div>
+            <span class="point-label">TO</span>
+            <strong id="to-label">Destination</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="departures" aria-labelledby="departures-title">
+        <div class="section-heading">
+          <h2 id="departures-title">Upcoming departures</h2>
+          <span class="live-indicator"><span></span> LIVE</span>
+        </div>
+        <div id="status" class="status" role="status" aria-live="polite">
+          <span class="loading-mark" aria-hidden="true"></span>
+          <span>Loading departures…</span>
+        </div>
+        <ol class="departure-list" id="departure-list"></ol>
+      </section>
+
+      <footer class="widget-footer">
+        <span>Updated <time id="updated-at">—</time> · Auto-refresh 30s</span>
+        <span class="powered-by">Powered by Digitransit</span>
+      </footer>
+    </main>
+  </body>
+</html>
