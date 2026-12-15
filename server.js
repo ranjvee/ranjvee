@@ -12,12 +12,14 @@ const allowedFiles = new Set([
   "index.html",
   "styles.css",
   "app.js",
-  "config.js"
+  "config.js",
+  "assets/helsinki-central-station.jpg"
 ]);
 const mimeTypes = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8"
+  ".js": "text/javascript; charset=utf-8",
+  ".jpg": "image/jpeg"
 };
 const requestCounts = new Map();
 const maxBodyBytes = 16 * 1024;
@@ -39,6 +41,32 @@ const query = `query NextBusDepartures($origin: PlanLabeledLocationInput!, $dest
           headsign
           route { shortName longName }
           to { name }
+        }
+      }
+    }
+  }
+}`;
+
+const fixedStopsQuery = `query FixedStopDepartures($ids: [String!]!, $startTime: Long!, $timeRange: Int!, $numberOfDepartures: Int!) {
+  stops(ids: $ids) {
+    gtfsId
+    name
+    code
+    stoptimesWithoutPatterns(
+      startTime: $startTime
+      timeRange: $timeRange
+      numberOfDepartures: $numberOfDepartures
+    ) {
+      realtime
+      realtimeDeparture
+      scheduledDeparture
+      serviceDay
+      headsign
+      trip {
+        route {
+          shortName
+          longName
+          mode
         }
       }
     }
@@ -158,6 +186,76 @@ async function handleDepartures(request, response) {
   sendJson(response, 200, result);
 }
 
+async function handleFixedDepartures(request, response) {
+  if (request.method !== "POST") {
+    response.setHeader("Allow", "POST");
+    sendJson(response, 405, { errors: [{ message: "Use POST for fixed-stop departure requests." }] });
+    return;
+  }
+  if (isRateLimited(request)) {
+    sendJson(response, 429, { errors: [{ message: "Too many requests. Please try again shortly." }] });
+    return;
+  }
+
+  const input = await readJson(request);
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      !Array.isArray(input.stops) || input.stops.length === 0) {
+    sendJson(response, 400, { errors: [{ message: "Provide at least one fixed stop." }] });
+    return;
+  }
+
+  const seenIds = new Set();
+  const stopIds = input.stops
+    .filter(stop =>
+      stop &&
+      typeof stop.gtfsId === "string" &&
+      stop.gtfsId.length > 0 &&
+      stop.gtfsId.length <= 100
+    )
+    .map(stop => stop.gtfsId)
+    .filter(stopId => {
+      if (seenIds.has(stopId)) return false;
+      seenIds.add(stopId);
+      return true;
+    })
+    .slice(0, 10);
+
+  if (stopIds.length === 0) {
+    sendJson(response, 400, { errors: [{ message: "Provide valid HSL GTFS stop IDs." }] });
+    return;
+  }
+
+  const upstream = await fetch(digitransitEndpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "digitransit-subscription-key": apiKey
+    },
+    body: JSON.stringify({
+      query: fixedStopsQuery,
+      variables: {
+        ids: stopIds,
+        startTime: Math.floor(Date.now() / 1000),
+        timeRange: 24 * 60 * 60,
+        numberOfDepartures: 10
+      }
+    }),
+    signal: AbortSignal.timeout(15_000)
+  });
+
+  if (!upstream.ok) {
+    sendJson(response, 502, { errors: [{ message: `Digitransit returned HTTP ${upstream.status}.` }] });
+    return;
+  }
+
+  const result = await upstream.json();
+  if (result.errors?.length) {
+    sendJson(response, 502, { errors: result.errors.map(error => ({ message: error.message })) });
+    return;
+  }
+  sendJson(response, 200, result);
+}
+
 async function handleStaticFile(urlPath, request, response) {
   let fileName;
   try {
@@ -192,6 +290,10 @@ async function handleStaticFile(urlPath, request, response) {
 
 async function handleRequest(request, response) {
   const url = new URL(request.url, "http://localhost");
+  if (url.pathname === "/api/fixed-departures") {
+    await handleFixedDepartures(request, response);
+    return;
+  }
   if (url.pathname === "/api/departures") {
     await handleDepartures(request, response);
     return;

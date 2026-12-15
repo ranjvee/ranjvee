@@ -2,7 +2,7 @@
   "use strict";
 
   const config = window.BUS_WIDGET_CONFIG || {};
-  const endpoint = "/api/departures";
+  const endpoint = "/api/fixed-departures";
   const statusElement = document.querySelector("#status");
   const listElement = document.querySelector("#departure-list");
   const refreshButton = document.querySelector("#refresh-button");
@@ -20,6 +20,7 @@
   let departures = [];
   let from = config.from;
   let to = config.to;
+  let isReverseJourney = false;
   let activeRequestController = null;
 
   function updateJourneyLabels() {
@@ -47,16 +48,63 @@
     return formatter.format(new Date(timestamp));
   }
 
-  function getBusDeparture(itinerary) {
-    const leg = (itinerary.legs || []).find(item =>
-      item.mode === "BUS" && item.route && item.start?.scheduledTime
-    );
-    if (!leg) return null;
-    return {
-      line: leg.route.shortName || leg.route.longName || "Bus",
-      destination: leg.headsign || leg.to?.name || "Bus journey",
-      timestamp: Date.parse(leg.start.scheduledTime)
-    };
+  function getFixedStopDepartures(result) {
+    const departures = [];
+
+    (result.data?.stops || []).forEach(stop => {
+      if (!stop) return;
+      const configuredStop = (config.fixedStops || []).find(item => item.gtfsId === stop.gtfsId);
+      const stopName = configuredStop?.name || stop.name || "Fixed stop";
+
+      (stop.stoptimesWithoutPatterns || []).forEach(stoptime => {
+        const departureSeconds = Number.isFinite(stoptime.realtimeDeparture)
+          ? stoptime.realtimeDeparture
+          : stoptime.scheduledDeparture;
+        const timestamp = (Number(stoptime.serviceDay) + Number(departureSeconds)) * 1000;
+        const mode = stoptime.trip?.route?.mode || "BUS";
+        const modeLabel = mode === "SUBWAY" || mode === "METRO"
+          ? "METRO"
+          : mode === "BUS"
+            ? "BUS"
+            : mode;
+
+        departures.push({
+          line: stoptime.trip?.route?.shortName ||
+            (modeLabel === "METRO" ? "Metro" : stoptime.trip?.route?.longName || modeLabel),
+          modeLabel,
+          destination: configuredStop?.destination || stoptime.headsign || stop.name || "Departure",
+          stopId: stop.gtfsId,
+          stopName,
+          stopCode: stop.code || "",
+          timestamp
+        });
+      });
+    });
+
+    return departures;
+  }
+
+  function selectByStop(items, limit) {
+    const groups = new Map();
+    items.forEach(item => {
+      if (!groups.has(item.stopId)) groups.set(item.stopId, []);
+      groups.get(item.stopId).push(item);
+    });
+
+    const selected = [];
+    while (selected.length < limit) {
+      let foundDeparture = false;
+      groups.forEach(group => {
+        const item = group.shift();
+        if (item && selected.length < limit) {
+          selected.push(item);
+          foundDeparture = true;
+        }
+      });
+      if (!foundDeparture) break;
+    }
+
+    return selected;
   }
 
   function renderDepartures() {
@@ -74,15 +122,23 @@
       const badge = document.createElement("span");
       badge.className = "line-badge";
       badge.textContent = departure.line;
+      badge.title = departure.modeLabel;
+      badge.setAttribute("aria-label", `${departure.modeLabel} ${departure.line}`);
       const copy = document.createElement("div");
       copy.className = "route-copy";
       const route = document.createElement("span");
       route.className = "route-name";
-      route.textContent = departure.destination;
+      const stopDetails = departure.stopCode
+        ? `${departure.stopName} · ${departure.stopCode}`
+        : departure.stopName;
+      route.textContent = `${departure.destination} · ${stopDetails}`;
+      const mode = document.createElement("span");
+      mode.className = "departure-mode";
+      mode.textContent = departure.modeLabel;
       const time = document.createElement("span");
       time.className = "departure-time";
       time.textContent = `Departs at ${formatTime(departure.timestamp)}`;
-      copy.append(route, time);
+      copy.append(mode, route, time);
       info.append(badge, copy);
 
       const countdown = document.createElement("div");
@@ -99,7 +155,7 @@
     });
 
     if (departures.length === 0) {
-      setStatus("No upcoming bus departures found. Try refreshing in a moment.", false);
+      setStatus("No upcoming bus or metro departures found. Try refreshing in a moment.", false);
     } else {
       statusElement.hidden = true;
     }
@@ -128,7 +184,7 @@
     }
 
     if (departures.length === 0 && listElement.children.length === 0) {
-      setStatus("No upcoming bus departures found. Try refreshing in a moment.", false);
+      setStatus("No upcoming bus or metro departures found. Try refreshing in a moment.", false);
     }
   }
 
@@ -144,8 +200,18 @@
       activeRequestController.abort();
     }
 
-    if (!isValidPlace(from) || !isValidPlace(to)) {
-      setStatus("Add valid latitude and longitude values for both locations in config.js.", false);
+    const direction = isReverseJourney ? "toFrom" : "fromTo";
+    const fixedStops = Array.isArray(config.fixedStops)
+      ? config.fixedStops.filter(stop =>
+          stop?.direction === direction &&
+          typeof stop?.gtfsId === "string" &&
+          stop.gtfsId.length > 0 &&
+          stop.gtfsId.length <= 100
+        )
+      : [];
+
+    if (fixedStops.length === 0) {
+      setStatus(`Add fixed stops for the selected direction (${from?.name || "origin"} to ${to?.name || "destination"}) in config.js.`, false);
       return;
     }
 
@@ -153,23 +219,14 @@
     activeRequestController = requestController;
     refreshButton.disabled = true;
     refreshButton.setAttribute("aria-busy", "true");
-    setStatus("Finding the next bus journeys…", false);
+    setStatus("Finding the next bus and metro departures…", false);
 
     try {
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          from: {
-            name: from.name,
-            lat: from.lat,
-            lon: from.lon
-          },
-          to: {
-            name: to.name,
-            lat: to.lat,
-            lon: to.lon
-          }
+          stops: fixedStops
         }),
         signal: requestController.signal
       });
@@ -185,18 +242,25 @@
 
       markUpdated();
       const seenDepartures = new Set();
-      departures = (result.data?.planConnection?.edges || [])
-        .map(edge => edge.node)
-        .map(getBusDeparture)
+      const upcomingDepartures = getFixedStopDepartures(result)
         .filter(item => item && Number.isFinite(item.timestamp) && item.timestamp > Date.now())
         .sort((a, b) => a.timestamp - b.timestamp)
         .filter(item => {
-          const key = `${item.line}:${item.timestamp}`;
+          const key = `${item.stopId}:${item.modeLabel}:${item.line}:${item.timestamp}`;
           if (seenDepartures.has(key)) return false;
           seenDepartures.add(key);
           return true;
-        })
-        .slice(0, 3);
+        });
+      const selectedDepartures = [
+        ...selectByStop(upcomingDepartures.filter(item => item.modeLabel === "BUS"), 6),
+        ...selectByStop(upcomingDepartures.filter(item => item.modeLabel === "METRO"), 6)
+      ];
+      departures = [
+        ...selectedDepartures,
+        ...upcomingDepartures
+          .filter(item => !selectedDepartures.includes(item))
+          .slice(0, 12 - selectedDepartures.length)
+      ].sort((a, b) => a.timestamp - b.timestamp);
       renderDepartures();
     } catch (error) {
       if (error.name !== "AbortError") {
@@ -213,6 +277,7 @@
 
   swapButton.addEventListener("click", () => {
     [from, to] = [to, from];
+    isReverseJourney = !isReverseJourney;
     updateJourneyLabels();
     loadDepartures(true);
   });

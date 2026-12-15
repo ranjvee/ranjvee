@@ -27,10 +27,12 @@ body {
   display: grid;
   place-items: center;
   background:
-    radial-gradient(ellipse at 12% 8%, rgba(95, 162, 119, .28), transparent 30%),
-    radial-gradient(ellipse at 88% 24%, rgba(239, 195, 115, .24), transparent 28%),
-    radial-gradient(ellipse at 82% 92%, rgba(91, 151, 155, .22), transparent 32%),
-    linear-gradient(135deg, #eaf2eb 0%, #f8f6ef 52%, #e8f0ed 100%);
+    radial-gradient(circle at 1px 1px, rgba(22, 116, 81, .09) 1px, transparent 0),
+    radial-gradient(ellipse at 12% 8%, rgba(95, 162, 119, .30), transparent 30%),
+    radial-gradient(ellipse at 88% 24%, rgba(239, 195, 115, .28), transparent 28%),
+    radial-gradient(ellipse at 82% 92%, rgba(91, 151, 155, .24), transparent 32%),
+    linear-gradient(135deg, #edf4ee 0%, #faf7ef 52%, #e8f0ed 100%);
+  background-size: 22px 22px, auto, auto, auto, auto;
   background-attachment: fixed;
 }
 
@@ -43,7 +45,9 @@ button {
   overflow: hidden;
   border: 1px solid rgba(220, 227, 220, .85);
   border-radius: 22px;
-  background: #fff;
+  background:
+    linear-gradient(rgba(255, 255, 255, .76), rgba(255, 255, 255, .86)),
+    url("assets/helsinki-central-station.jpg") center 48% / cover no-repeat;
   box-shadow: 0 22px 65px rgba(37, 57, 46, .10), 0 2px 8px rgba(37, 57, 46, .04);
 }
 
@@ -126,7 +130,7 @@ h1 {
   padding: 17px 18px;
   border: 1px solid #edf0ed;
   border-radius: 14px;
-  background: #fafbf9;
+  background: rgba(250, 251, 249, .88);
 }
 
 .swap-button {
@@ -300,6 +304,7 @@ h2 {
   padding: 12px 14px;
   border: 1px solid #edf0ed;
   border-radius: 13px;
+  background: rgba(255, 255, 255, .82);
   animation: appear .28s ease both;
 }
 
@@ -335,6 +340,13 @@ h2 {
   display: grid;
   gap: 3px;
   min-width: 0;
+}
+
+.departure-mode {
+  color: var(--green);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .08em;
 }
 
 .route-name {

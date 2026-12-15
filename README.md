@@ -1,8 +1,10 @@
 # HSL Next Bus
 
-A responsive widget that displays the next three HSL bus departures between two configured locations. It shows bus lines, departure times, and live countdowns, refreshes data every 30 seconds, and has manual refresh and route-swap controls.
+A responsive widget that displays live HSL bus and metro departures from fixed stops configured in `config.js`. It shows line names, stop names, departure times, and live countdowns, refreshes data every 30 seconds, and has a manual refresh control.
 
 The browser sends departure requests to a small local Node.js server. The server calls the Digitransit HSL GraphQL API and adds the subscription key from its environment; the key is never sent to or stored in browser code.
+
+The widget background photo is “Helsingin päärautatieasema at blue hour” by Leonhard Lenz, dedicated to the public domain under CC0 1.0: https://commons.wikimedia.org/wiki/File:Helsingin_p%C3%A4%C3%A4rautatieasema_at_blue_hour_2022-09-17_04.jpg.
 
 ## Important: protect your API key
 
@@ -23,7 +25,16 @@ if (-not (Test-Path .\.env)) {
 }
 ```
 
-Edit `config.js` with the names and decimal-degree coordinates for the origin and destination. This file is git-ignored; `config.example.js` contains safe placeholders.
+Edit `config.js` with the names and decimal-degree coordinates for the origin and destination, then add the HSL stop IDs you want to display:
+
+```js
+fixedStops: [
+  { gtfsId: "HSL:1420601", name: "Kulosaari", destination: "Mellunmäki", direction: "fromTo" },
+  { gtfsId: "HSL:1420602", name: "Kulosaari", destination: "Tapiola", direction: "toFrom" }
+]
+```
+
+`gtfsId` and `direction` are required. Use `fromTo` for stops serving the configured FROM → TO journey and `toFrom` for the reverse; the swap button then shows only the matching stops. `name` and `destination` are optional display labels. This file is git-ignored; `config.example.js` contains safe placeholders.
 
 Edit `.env` and set your **new** Digitransit subscription key:
 
