@@ -43,6 +43,10 @@ npm start
 
 Open [http://localhost:8765](http://localhost:8765). The server requires `.env` and a configured API key. Stop it with **Ctrl+C**.
 
+## Start automatically at Windows sign-in
+
+The `start-server.vbs` launcher starts the server from the project folder and writes startup output to `%LOCALAPPDATA%\HSLNextBus\startup.log`. The included shortcut should target this launcher's full path and be in your Windows Startup folder.
+
 ## Publish on GitHub
 
 Commit the app source, `config.example.js`, `.env.example`, and `README.md`. Do not commit `.env` or `config.js`; both are ignored. Check `git status` before pushing.
